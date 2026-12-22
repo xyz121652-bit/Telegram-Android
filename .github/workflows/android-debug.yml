@@ -36,8 +36,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # GitHub-hosted Ubuntu runners already include Android command-line tools.
-      # Avoid setup-android's obsolete sdkmanager "tools" package request.
+      # The runner has the Android SDK manager installed, but its bin directory
+      # is not on PATH. Add it explicitly for the following SDK steps.
+      - name: Add Android SDK tools to PATH
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
       - name: Accept Android SDK licenses
         run: yes | sdkmanager --licenses
 
