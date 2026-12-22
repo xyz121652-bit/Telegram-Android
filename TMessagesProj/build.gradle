@@ -126,6 +126,9 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }
 
+def tgApiId = providers.gradleProperty("TG_API_ID").getOrElse("0")
+def tgApiHash = providers.gradleProperty("TG_API_HASH").getOrElse("")
+
 android {
     compileSdk 36
     buildToolsVersion '36.0.0'
@@ -156,6 +159,8 @@ android {
     }
 
     defaultConfig {
+        buildConfigField "int", "TG_API_ID", tgApiId
+        buildConfigField "String", "TG_API_HASH", "\"${tgApiHash}\""
         minSdk 23
 
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']

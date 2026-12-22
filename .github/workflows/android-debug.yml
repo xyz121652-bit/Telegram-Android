@@ -1,0 +1,86 @@
+name: Build Telegram Debug APK
+
+on:
+  push:
+    branches:
+      - step1-build-setup
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-debug-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Afat Debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          sudo apt-get clean
+
+      - name: Checkout source and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build components
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+
+      - name: Cache stable debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ${{ runner.os }}-telegram-debug-keystore-v1
+
+      - name: Validate Telegram API secrets
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          if [[ -z "$TG_API_ID" || -z "$TG_API_HASH" ]]; then
+            echo "::error::Add TG_API_ID and TG_API_HASH in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if ! [[ "$TG_API_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::TG_API_ID must contain digits only."
+            exit 1
+          fi
+          echo "Telegram API credentials are configured."
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Build APK
+        env:
+          ORG_GRADLE_PROJECT_TG_API_ID: ${{ secrets.TG_API_ID }}
+          ORG_GRADLE_PROJECT_TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          ./gradlew :TMessagesProj_App:assembleAfatDebug \
+            --no-daemon --stacktrace --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+
+      - name: Upload APK artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: telegram-debug-apk
+          path: TMessagesProj_App/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
+          retention-days: 14
